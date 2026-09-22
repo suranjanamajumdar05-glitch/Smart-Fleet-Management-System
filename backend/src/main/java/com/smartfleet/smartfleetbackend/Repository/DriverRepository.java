@@ -1,0 +1,7 @@
+package com.smartfleet.smartfleetbackend.Repository;
+
+import com.smartfleet.smartfleetbackend.entity.Driver;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface DriverRepository extends JpaRepository<Driver, Long> {
+}
