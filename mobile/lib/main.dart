@@ -8,72 +8,7 @@ import 'screens/start_trip_evidence_screen.dart';
 import 'screens/trip_tracking_screen.dart';
 import 'services/api_service.dart';
 import 'services/trip_recovery.dart';
-
-const Color _fleetNavy = Color(0xFF102C46);
-const Color _fleetTeal = Color(0xFF087F8C);
-const Color _fleetCanvas = Color(0xFFF3F6FA);
-
-final ThemeData _fleetTheme = ThemeData(
-  useMaterial3: true,
-  colorScheme: ColorScheme.fromSeed(
-    seedColor: _fleetTeal,
-    primary: _fleetNavy,
-    secondary: _fleetTeal,
-    surface: Colors.white,
-  ),
-  scaffoldBackgroundColor: _fleetCanvas,
-  appBarTheme: const AppBarTheme(
-    backgroundColor: _fleetCanvas,
-    foregroundColor: _fleetNavy,
-    centerTitle: false,
-    elevation: 0,
-    titleTextStyle: TextStyle(
-      fontSize: 20,
-      fontWeight: FontWeight.w800,
-      color: _fleetNavy,
-    ),
-  ),
-  cardTheme: CardThemeData(
-    color: Colors.white,
-    elevation: 1,
-    shadowColor: Color(0x14102C46),
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.all(Radius.circular(20)),
-    ),
-  ),
-  inputDecorationTheme: InputDecorationTheme(
-    filled: true,
-    fillColor: Colors.white,
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.all(Radius.circular(14)),
-    ),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.all(Radius.circular(14)),
-      borderSide: BorderSide(color: Color(0xFFD8E1EA)),
-    ),
-    contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-  ),
-  filledButtonTheme: FilledButtonThemeData(
-    style: FilledButton.styleFrom(
-      backgroundColor: _fleetTeal,
-      foregroundColor: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(14)),
-      ),
-      textStyle: TextStyle(fontWeight: FontWeight.w700),
-    ),
-  ),
-  outlinedButtonTheme: OutlinedButtonThemeData(
-    style: OutlinedButton.styleFrom(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(14)),
-      ),
-      side: BorderSide(color: Color(0xFFCBD7E2)),
-      foregroundColor: _fleetNavy,
-    ),
-  ),
-  snackBarTheme: SnackBarThemeData(behavior: SnackBarBehavior.floating),
-);
+import 'theme/fleet_theme.dart';
 
 bool _startupResolved = false;
 
@@ -108,7 +43,7 @@ class SmartFleetApp extends StatelessWidget {
     return MaterialApp(
       navigatorKey: _navigatorKey,
       debugShowCheckedModeBanner: false,
-      theme: _fleetTheme,
+      theme: FleetTheme.data,
       title: 'Smart Fleet System',
       home: _SessionRestoreScreen(camera: camera),
     );
@@ -159,16 +94,20 @@ class _SessionRestoreScreenState extends State<_SessionRestoreScreen> {
         final trip = mostRecentUnfinishedTrip(trips);
 
         if (trip != null) {
-          if (trip['status']?.toString().toUpperCase() == 'AWAITING_START_EVIDENCE') {
+          if (trip['status']?.toString().toUpperCase() ==
+              'AWAITING_START_EVIDENCE') {
             final assignment = trip['assignment'];
             final vehicle = trip['vehicle'];
             return StartTripEvidenceScreen(
               existingTrip: trip,
-              assignmentId: assignment is Map && assignment['assignmentId'] is num
+              assignmentId:
+                  assignment is Map && assignment['assignmentId'] is num
                   ? (assignment['assignmentId'] as num).toInt()
                   : 0,
               vehicleNumber: vehicle is Map
-                  ? vehicle['registrationNumber']?.toString() ?? vehicle['vehicleCode']?.toString() ?? 'Assigned vehicle'
+                  ? vehicle['registrationNumber']?.toString() ??
+                        vehicle['vehicleCode']?.toString() ??
+                        'Assigned vehicle'
                   : 'Assigned vehicle',
               camera: widget.camera,
             );

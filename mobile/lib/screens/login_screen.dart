@@ -145,7 +145,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: 10),
                         const Text(
-                          'Sign in to manage your driver shift and trip evidence.',
+                          'Sign in with your fleet account to open your workspace.',
                           style: TextStyle(color: Colors.white70, height: 1.4),
                         ),
                       ],
@@ -153,13 +153,13 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 25),
                   Text(
-                    'Driver sign in',
+                    'Fleet sign in',
                     style: Theme.of(context).textTheme.headlineSmall
                         ?.copyWith(fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Use the account provided by your fleet administrator.',
+                    'Admin, Manager, and Driver accounts are routed by role.',
                     style: Theme.of(context).textTheme.bodyMedium
                         ?.copyWith(color: colors.onSurfaceVariant),
                   ),

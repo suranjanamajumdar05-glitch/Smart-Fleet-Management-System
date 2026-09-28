@@ -85,7 +85,7 @@ public class SecurityConfig {
                         .hasRole("ADMIN")
 
                         .requestMatchers("/api/admin/**")
-                        .hasRole("ADMIN")
+                        .hasAnyRole("ADMIN", "MANAGER")
 
                         .requestMatchers(HttpMethod.GET, "/api/vehicles", "/api/vehicles/**")
                         .hasAnyRole("ADMIN", "MANAGER", "DRIVER")
@@ -132,8 +132,6 @@ public class SecurityConfig {
 
                         .requestMatchers("/api/driver/dashboard/**")
                         .hasAnyRole("ADMIN", "MANAGER", "DRIVER")
-                        .requestMatchers("/api/ocr/**")
-                        .denyAll()
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .authenticationEntryPoint(UNAUTHORIZED_ENTRY_POINT)

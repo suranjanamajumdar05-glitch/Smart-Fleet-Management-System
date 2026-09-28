@@ -7,6 +7,7 @@ import 'login_screen.dart';
 import 'start_trip_evidence_screen.dart';
 import 'trip_tracking_screen.dart';
 import 'vehicle_selection_screen.dart';
+import '../widgets/fleet_widgets.dart';
 
 class DriverHomeScreen extends StatefulWidget {
   final CameraDescription camera;
@@ -75,7 +76,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 ? (assignment['assignmentId'] as num).toInt()
                 : 0,
             vehicleNumber: vehicle is Map
-                ? vehicle['registrationNumber']?.toString() ?? vehicle['vehicleCode']?.toString() ?? 'Assigned vehicle'
+                ? vehicle['registrationNumber']?.toString() ??
+                      vehicle['vehicleCode']?.toString() ??
+                      'Assigned vehicle'
                 : 'Assigned vehicle',
             camera: widget.camera,
           ),
@@ -146,52 +149,22 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
           children: [
-            Container(
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF102C46), Color(0xFF087F8C)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            FleetHeroPanel(
+              eyebrow: 'Your shift',
+              title: 'Good day, $firstName',
+              footer: Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
-                  const Text(
-                    'YOUR SHIFT',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      letterSpacing: 1.3,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  FleetHeroChip(
+                    icon: Icons.badge_outlined,
+                    label: widget.driverCode.isEmpty
+                        ? 'Driver #${widget.driverId}'
+                        : widget.driverCode,
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Good day, $firstName',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 25,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _headerChip(
-                        Icons.badge_outlined,
-                        widget.driverCode.isEmpty
-                            ? 'Driver #${widget.driverId}'
-                            : widget.driverCode,
-                      ),
-                      _headerChip(
-                        Icons.verified_user_outlined,
-                        'Driver account',
-                      ),
-                    ],
+                  const FleetHeroChip(
+                    icon: Icons.verified_user_outlined,
+                    label: 'Driver account',
                   ),
                 ],
               ),
@@ -201,7 +174,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               children: [
                 Expanded(
                   child: _quickCard(
-                    context,
                     icon: Icons.route_outlined,
                     title: 'Trip control',
                     detail: trip == null
@@ -212,7 +184,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: _quickCard(
-                    context,
                     icon: Icons.fact_check_outlined,
                     title: 'Evidence',
                     detail: tripStatus == 'AWAITING_END_EVIDENCE'
@@ -223,22 +194,15 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               ],
             ),
             const SizedBox(height: 22),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Current activity',
-                    style: Theme.of(context).textTheme.titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w800),
-                  ),
-                ),
-                if (_loading)
-                  const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-              ],
+            FleetSectionHeader(
+              title: 'Current activity',
+              trailing: _loading
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : null,
             ),
             const SizedBox(height: 10),
             if (_error != null)
@@ -268,9 +232,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                             CircleAvatar(
                               backgroundColor: colors.primaryContainer,
                               child: Icon(
-                                    tripStatus == 'ONGOING'
-                                        ? Icons.local_shipping_outlined
-                                        : Icons.camera_alt_outlined,
+                                tripStatus == 'ONGOING'
+                                    ? Icons.local_shipping_outlined
+                                    : Icons.camera_alt_outlined,
                                 color: colors.primary,
                               ),
                             ),
@@ -282,7 +246,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                                   Text(
                                     tripStatus == 'ONGOING'
                                         ? 'Trip in progress'
-                                        : tripStatus == 'AWAITING_START_EVIDENCE'
+                                        : tripStatus ==
+                                              'AWAITING_START_EVIDENCE'
                                         ? 'Start dashboard evidence needed'
                                         : 'End dashboard evidence needed',
                                     style: const TextStyle(
@@ -375,48 +340,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     );
   }
 
-  Widget _headerChip(IconData icon, String text) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: .14),
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, color: Colors.white, size: 16),
-        const SizedBox(width: 6),
-        Text(
-          text,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    ),
-  );
-
-  Widget _quickCard(
-    BuildContext context, {
+  Widget _quickCard({
     required IconData icon,
     required String title,
     required String detail,
-  }) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: Theme.of(context).colorScheme.primary),
-          const SizedBox(height: 12),
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 3),
-          Text(detail, style: Theme.of(context).textTheme.bodySmall),
-        ],
-      ),
-    ),
-  );
+  }) => FleetMetricTile(icon: icon, label: title, value: detail, compact: true);
 
   Widget _routeLine(IconData icon, String label, Color color) => Row(
     children: [

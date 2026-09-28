@@ -1,7 +1,9 @@
 package com.smartfleet.smartfleetbackend.Service;
 
 import com.smartfleet.smartfleetbackend.Repository.EvidenceRepository;
+import com.smartfleet.smartfleetbackend.Repository.DashboardReadingRepository;
 import com.smartfleet.smartfleetbackend.Repository.TripRepository;
+import com.smartfleet.smartfleetbackend.entity.DashboardReading;
 import com.smartfleet.smartfleetbackend.entity.Evidence;
 import com.smartfleet.smartfleetbackend.entity.Trip;
 import org.slf4j.Logger;
@@ -31,23 +33,23 @@ public class EvidenceService {
     private static final double START_DEMO_ODOMETER_KM = 205343.0;
     private static final double START_DEMO_FUEL_PERCENTAGE = 35.0;
     private static final double END_DEMO_ODOMETER_KM = 205361.0;
-    private static final double END_DEMO_FUEL_PERCENTAGE = 0.0;
-
+    private static final double END_DEMO_FUEL_PERCENTAGE = 10.0;
+    private static final double DEMO_EXPECTED_MILEAGE_KM_PER_LITER = 7.5;
     private final EvidenceRepository evidenceRepository;
+    private final DashboardReadingRepository dashboardReadingRepository;
     private final TripRepository tripRepository;
-    private final OcrResultService ocrResultService;
     private final FuelAnomalyService fuelAnomalyService;
     private final Path uploadDirectory;
 
     public EvidenceService(
             EvidenceRepository evidenceRepository,
+            DashboardReadingRepository dashboardReadingRepository,
             TripRepository tripRepository,
-            OcrResultService ocrResultService,
             FuelAnomalyService fuelAnomalyService,
             @Value("${evidence.storage.directory:uploads/evidence}") String uploadDirectory) {
         this.evidenceRepository = evidenceRepository;
+        this.dashboardReadingRepository = dashboardReadingRepository;
         this.tripRepository = tripRepository;
-        this.ocrResultService = ocrResultService;
         this.fuelAnomalyService = fuelAnomalyService;
         this.uploadDirectory = Paths.get(uploadDirectory).toAbsolutePath().normalize();
     }
@@ -110,7 +112,8 @@ public class EvidenceService {
             throw invalid(HttpStatus.CONFLICT, "DASHBOARD_DATA_NOT_FOUND", "Accepted start dashboard evidence is required first.");
         }
 
-        log.info("Dashboard evidence received tripId={} type={} using temporary demo readings", tripId, evidenceType);
+        // Demo workflow values supplied for this project; the uploaded photo is
+        // retained as evidence but is not sent to a computer-vision/OCR model.
         double odometerKm = start ? START_DEMO_ODOMETER_KM : END_DEMO_ODOMETER_KM;
         double fuelPercentage = start ? START_DEMO_FUEL_PERCENTAGE : END_DEMO_FUEL_PERCENTAGE;
         if (end) {
@@ -133,6 +136,8 @@ public class EvidenceService {
             evidence.setVehicle(trip.getVehicle());
             evidence.setDriver(trip.getDriver());
             evidence.setEvidenceType(start ? "START_DASHBOARD" : "END_DASHBOARD");
+            evidence.setOdometerKm(odometerKm);
+            evidence.setFuelLevelPercent(fuelPercentage);
             evidence.setFileUrl("/api/evidence/files/" + fileName);
             evidence.setFileHash(fileHash);
             evidence.setCapturedAt(LocalDateTime.now());
@@ -141,7 +146,23 @@ public class EvidenceService {
             evidence.setUploadedAt(LocalDateTime.now());
             evidence.setStatus("VALID");
             Evidence saved = evidenceRepository.saveAndFlush(evidence);
-            ocrResultService.saveDashboardReadings(saved, odometerKm, fuelPercentage, "TEMPORARY_DEMO_VALUES");
+            DashboardReading reading = new DashboardReading();
+            reading.setEvidence(saved);
+            reading.setOdometerKm(odometerKm);
+            reading.setFuelLevelPercent(fuelPercentage);
+            reading.setReadingSource("HARDCODED_DEMO");
+            reading.setRecordedAt(LocalDateTime.now());
+            if (end) {
+                Evidence startEvidence = evidenceRepository
+                        .findByTrip_TripIdAndEvidenceType(tripId, "START_DASHBOARD").stream()
+                        .filter(item -> "VALID".equalsIgnoreCase(item.getStatus()))
+                        .findFirst()
+                        .orElseThrow(() -> invalid(HttpStatus.CONFLICT, "DASHBOARD_DATA_NOT_FOUND",
+                                "Accepted start dashboard evidence is required first."));
+                reading.setEstimatedFuelLiters(
+                        (odometerKm - startEvidence.getOdometerKm()) / DEMO_EXPECTED_MILEAGE_KM_PER_LITER);
+            }
+            dashboardReadingRepository.saveAndFlush(reading);
             if (start && "AWAITING_START_EVIDENCE".equalsIgnoreCase(trip.getStatus())) {
                 trip.setStatus("ONGOING");
                 tripRepository.save(trip);

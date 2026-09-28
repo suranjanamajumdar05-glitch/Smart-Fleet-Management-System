@@ -1,10 +1,11 @@
 package com.smartfleet.smartfleetbackend.Service;
 
 import com.smartfleet.smartfleetbackend.Repository.EvidenceRepository;
+import com.smartfleet.smartfleetbackend.Repository.DashboardReadingRepository;
 import com.smartfleet.smartfleetbackend.Repository.TripRepository;
-import com.smartfleet.smartfleetbackend.dto.DashboardAnalysisResponse;
 import com.smartfleet.smartfleetbackend.entity.Driver;
 import com.smartfleet.smartfleetbackend.entity.DriverVehicleAssignment;
+import com.smartfleet.smartfleetbackend.entity.DashboardReading;
 import com.smartfleet.smartfleetbackend.entity.Evidence;
 import com.smartfleet.smartfleetbackend.entity.Trip;
 import com.smartfleet.smartfleetbackend.entity.Vehicle;
@@ -26,16 +27,14 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class EvidenceServiceTest {
     @Mock private EvidenceRepository evidenceRepository;
+    @Mock private DashboardReadingRepository dashboardReadingRepository;
     @Mock private TripRepository tripRepository;
-    @Mock private OcrAnalysisService ocrAnalysisService;
-    @Mock private OcrResultService ocrResultService;
     @Mock private FuelAnomalyService fuelAnomalyService;
 
     private Path tempDirectory;
@@ -47,8 +46,8 @@ class EvidenceServiceTest {
     @BeforeEach
     void setUp() throws Exception {
         tempDirectory = Files.createTempDirectory(Path.of("target"), "evidence-test-");
-        service = new EvidenceService(evidenceRepository, tripRepository,
-                ocrResultService, fuelAnomalyService, tempDirectory.toString());
+        service = new EvidenceService(evidenceRepository, dashboardReadingRepository, tripRepository,
+                fuelAnomalyService, tempDirectory.toString());
 
         Driver driver = new Driver();
         ReflectionTestUtils.setField(driver, "driverId", 3L);
@@ -82,10 +81,7 @@ class EvidenceServiceTest {
     }
 
     @Test
-    void acceptsDemoStartReadingsWithoutCallingOcrAndStartsPendingTrip() throws Exception {
-        org.mockito.Mockito.lenient()
-                .when(ocrAnalysisService.analyze(any(), eq("dashboard.png"), eq("START_DASHBOARD")))
-                .thenReturn(new DashboardAnalysisResponse(true, 205000.0, 74.0));
+    void savesConfiguredDemoStartReadingsAndStartsPendingTrip() throws Exception {
         when(evidenceRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         var saved = service.uploadEvidence(12L, "START_DASHBOARD", dashboardImage, null, null);
@@ -93,43 +89,19 @@ class EvidenceServiceTest {
         assertEquals("VALID", saved.getStatus());
         assertEquals(null, saved.getQrIdentifier());
         assertEquals(null, saved.getQrVerified());
+        assertEquals(205343.0, saved.getOdometerKm());
+        assertEquals(35.0, saved.getFuelLevelPercent());
         assertEquals("ONGOING", trip.getStatus());
-        verify(ocrResultService).saveDashboardReadings(saved, 205343.0, 35.0, "TEMPORARY_DEMO_VALUES");
-        verify(ocrAnalysisService, org.mockito.Mockito.never()).analyze(any(), any(), any());
+        org.mockito.ArgumentCaptor<DashboardReading> reading = org.mockito.ArgumentCaptor.forClass(DashboardReading.class);
+        verify(dashboardReadingRepository).saveAndFlush(reading.capture());
+        assertEquals(saved, reading.getValue().getEvidence());
+        assertEquals(205343.0, reading.getValue().getOdometerKm());
+        assertEquals(35.0, reading.getValue().getFuelLevelPercent());
+        assertEquals("HARDCODED_DEMO", reading.getValue().getReadingSource());
         verify(tripRepository).save(trip);
         try (Stream<Path> files = Files.list(tempDirectory)) {
             assertEquals(1, files.count());
         }
-    }
-
-    @Test
-    void acceptsDemoReadingsWhenOcrFixtureHasNoOdometer() throws Exception {
-        org.mockito.Mockito.lenient()
-                .when(ocrAnalysisService.analyze(any(), eq("dashboard.png"), eq("START_DASHBOARD")))
-                .thenReturn(new DashboardAnalysisResponse(true, null, 74.0));
-        when(evidenceRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
-
-        var saved = service.uploadEvidence(12L, "START_DASHBOARD", dashboardImage, null, null);
-
-        assertEquals("VALID", saved.getStatus());
-        assertEquals("ONGOING", trip.getStatus());
-        verify(ocrResultService).saveDashboardReadings(saved, 205343.0, 35.0, "TEMPORARY_DEMO_VALUES");
-        verify(ocrAnalysisService, org.mockito.Mockito.never()).analyze(any(), any(), any());
-    }
-
-    @Test
-    void acceptsDemoReadingsWhenOcrFixtureHasNoFuel() throws Exception {
-        org.mockito.Mockito.lenient()
-                .when(ocrAnalysisService.analyze(any(), eq("dashboard.png"), eq("START_DASHBOARD")))
-                .thenReturn(new DashboardAnalysisResponse(true, 205000.0, null));
-        when(evidenceRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
-
-        var saved = service.uploadEvidence(12L, "START_DASHBOARD", dashboardImage, null, null);
-
-        assertEquals("VALID", saved.getStatus());
-        assertEquals("ONGOING", trip.getStatus());
-        verify(ocrResultService).saveDashboardReadings(saved, 205343.0, 35.0, "TEMPORARY_DEMO_VALUES");
-        verify(ocrAnalysisService, org.mockito.Mockito.never()).analyze(any(), any(), any());
     }
 
     @Test
@@ -142,9 +114,7 @@ class EvidenceServiceTest {
         var retry = service.uploadEvidence(12L, "START_DASHBOARD", dashboardImage, null, null);
 
         assertEquals(accepted, retry);
-        verify(ocrAnalysisService, org.mockito.Mockito.never()).analyze(any(), any(), any());
-        verify(ocrResultService, org.mockito.Mockito.times(1))
-                .saveDashboardReadings(accepted, 205343.0, 35.0, "TEMPORARY_DEMO_VALUES");
+        verify(dashboardReadingRepository, org.mockito.Mockito.times(1)).saveAndFlush(any());
         verify(evidenceRepository, org.mockito.Mockito.times(1)).saveAndFlush(any());
     }
 
@@ -153,13 +123,12 @@ class EvidenceServiceTest {
         trip.setStatus("AWAITING_END_EVIDENCE");
         Evidence startEvidence = new Evidence();
         startEvidence.setStatus("VALID");
+        startEvidence.setOdometerKm(205343.0);
+        startEvidence.setFuelLevelPercent(35.0);
         when(evidenceRepository.findByTrip_TripIdAndEvidenceType(12L, "START_DASHBOARD"))
                 .thenReturn(List.of(startEvidence));
         when(evidenceRepository.findByTrip_TripIdAndEvidenceType(12L, "END_DASHBOARD"))
                 .thenReturn(List.of());
-        org.mockito.Mockito.lenient()
-                .when(ocrAnalysisService.analyze(any(), eq("dashboard.png"), eq("END_DASHBOARD")))
-                .thenReturn(new DashboardAnalysisResponse(true, 205100.0, 60.0));
         when(evidenceRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         var saved = service.uploadEvidence(12L, "END_DASHBOARD", dashboardImage, null, null);
@@ -167,8 +136,12 @@ class EvidenceServiceTest {
         assertEquals("VALID", saved.getStatus());
         assertEquals(null, saved.getQrVerified());
         assertEquals("AWAITING_END_EVIDENCE", trip.getStatus());
-        verify(fuelAnomalyService).validateEndDashboardReadings(trip, 205361.0, 0.0);
-        verify(ocrResultService).saveDashboardReadings(saved, 205361.0, 0.0, "TEMPORARY_DEMO_VALUES");
-        verify(ocrAnalysisService, org.mockito.Mockito.never()).analyze(any(), any(), any());
+        verify(fuelAnomalyService).validateEndDashboardReadings(trip, 205361.0, 10.0);
+        assertEquals(205361.0, saved.getOdometerKm());
+        assertEquals(10.0, saved.getFuelLevelPercent());
+        org.mockito.ArgumentCaptor<DashboardReading> reading = org.mockito.ArgumentCaptor.forClass(DashboardReading.class);
+        verify(dashboardReadingRepository).saveAndFlush(reading.capture());
+        assertEquals(2.4, reading.getValue().getEstimatedFuelLiters(), 0.01);
+        assertEquals("HARDCODED_DEMO", reading.getValue().getReadingSource());
     }
 }

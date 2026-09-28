@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    // With AGP's new DSL disabled for Flutter compatibility, apply Kotlin Android as well.
+    // id("org.jetbrains.kotlin.android") // removed: AGP 9 has built-in Kotlin
     id("dev.flutter.flutter-gradle-plugin")
 }
 
@@ -37,12 +38,7 @@ android {
         }
     }
 }
-
-kotlin {
-    compilerOptions {
-        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
-    }
-}
+
 
 flutter {
     source = "../.."

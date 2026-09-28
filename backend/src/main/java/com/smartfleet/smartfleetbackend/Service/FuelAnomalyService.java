@@ -2,10 +2,10 @@ package com.smartfleet.smartfleetbackend.Service;
 
 import com.smartfleet.smartfleetbackend.Repository.EvidenceRepository;
 import com.smartfleet.smartfleetbackend.Repository.FuelAnomalyRepository;
-import com.smartfleet.smartfleetbackend.Repository.OcrResultRepository;
+import com.smartfleet.smartfleetbackend.Repository.DashboardReadingRepository;
+import com.smartfleet.smartfleetbackend.entity.DashboardReading;
 import com.smartfleet.smartfleetbackend.entity.Evidence;
 import com.smartfleet.smartfleetbackend.entity.FuelAnomaly;
-import com.smartfleet.smartfleetbackend.entity.OcrResult;
 import com.smartfleet.smartfleetbackend.entity.Trip;
 import com.smartfleet.smartfleetbackend.entity.Vehicle;
 import org.slf4j.Logger;
@@ -24,9 +24,10 @@ import java.util.Optional;
 public class FuelAnomalyService {
 
     private static final Logger log = LoggerFactory.getLogger(FuelAnomalyService.class);
+    private static final double DEMO_EXPECTED_MILEAGE_KM_PER_LITER = 7.5;
 
     private final EvidenceRepository evidenceRepository;
-    private final OcrResultRepository ocrResultRepository;
+    private final DashboardReadingRepository dashboardReadingRepository;
     private final FuelAnomalyRepository anomalyRepository;
 
     @Value("${fuel.anomaly.deviation-threshold-percent:20}")
@@ -34,10 +35,10 @@ public class FuelAnomalyService {
 
     public FuelAnomalyService(
             EvidenceRepository evidenceRepository,
-            OcrResultRepository ocrResultRepository,
+            DashboardReadingRepository dashboardReadingRepository,
             FuelAnomalyRepository anomalyRepository) {
         this.evidenceRepository = evidenceRepository;
-        this.ocrResultRepository = ocrResultRepository;
+        this.dashboardReadingRepository = dashboardReadingRepository;
         this.anomalyRepository = anomalyRepository;
     }
 
@@ -48,9 +49,9 @@ public class FuelAnomalyService {
             throw invalid("FUEL_ANALYSIS_INVALID", "End dashboard readings are outside their valid ranges.");
         }
         Evidence start = evidenceFor(trip.getTripId(), "START_DASHBOARD");
-        OcrResult startResult = analysisFor(start);
-        double startOdometerKm = reading(startResult.getExtractedOdometerReading(), "ODOMETER_INVALID");
-        double startFuelPercentage = reading(startResult.getExtractedFuelLevel(), "FUEL_PERCENTAGE_INVALID");
+        DashboardReading startResult = analysisFor(start);
+        double startOdometerKm = reading(startResult.getOdometerKm(), "ODOMETER_INVALID");
+        double startFuelPercentage = reading(startResult.getFuelLevelPercent(), "FUEL_PERCENTAGE_INVALID");
         if (endOdometerKm <= startOdometerKm) {
             throw invalid("ODOMETER_INVALID", "End odometer must be greater than the start odometer.");
         }
@@ -69,12 +70,12 @@ public class FuelAnomalyService {
 
         Evidence start = evidenceFor(trip.getTripId(), "START_DASHBOARD");
         Evidence end = evidenceFor(trip.getTripId(), "END_DASHBOARD");
-        OcrResult startResult = analysisFor(start);
-        OcrResult endResult = analysisFor(end);
-        double startOdometer = reading(startResult.getExtractedOdometerReading(), "ODOMETER_INVALID");
-        double endOdometer = reading(endResult.getExtractedOdometerReading(), "ODOMETER_INVALID");
-        double startFuelPercent = reading(startResult.getExtractedFuelLevel(), "FUEL_PERCENTAGE_INVALID");
-        double endFuelPercent = reading(endResult.getExtractedFuelLevel(), "FUEL_PERCENTAGE_INVALID");
+        DashboardReading startResult = analysisFor(start);
+        DashboardReading endResult = analysisFor(end);
+        double startOdometer = reading(startResult.getOdometerKm(), "ODOMETER_INVALID");
+        double endOdometer = reading(endResult.getOdometerKm(), "ODOMETER_INVALID");
+        double startFuelPercent = reading(startResult.getFuelLevelPercent(), "FUEL_PERCENTAGE_INVALID");
+        double endFuelPercent = reading(endResult.getFuelLevelPercent(), "FUEL_PERCENTAGE_INVALID");
         if (endOdometer <= startOdometer || endFuelPercent >= startFuelPercent) {
             throw invalid("FUEL_ANALYSIS_INVALID", "Dashboard readings do not show a positive distance and fuel consumption.");
         }
@@ -82,13 +83,9 @@ public class FuelAnomalyService {
         double distanceKm = endOdometer - startOdometer;
         Vehicle vehicle = trip.getVehicle();
         Double tankCapacity = vehicle.getFuelTankCapacity();
-        Double expectedMileage = vehicle.getOwnerExpectedMileage() != null
-                ? vehicle.getOwnerExpectedMileage() : vehicle.getManufacturerMileage();
+        double expectedMileage = DEMO_EXPECTED_MILEAGE_KM_PER_LITER;
         if (tankCapacity == null || !Double.isFinite(tankCapacity) || tankCapacity <= 0) {
             throw invalid("VEHICLE_CONFIGURATION_INVALID", "Vehicle fuel tank capacity is not configured.");
-        }
-        if (expectedMileage == null || !Double.isFinite(expectedMileage) || expectedMileage <= 0) {
-            throw invalid("VEHICLE_CONFIGURATION_INVALID", "Vehicle expected mileage is not configured.");
         }
 
         double startFuelLiters = tankCapacity * startFuelPercent / 100.0;
@@ -136,6 +133,18 @@ public class FuelAnomalyService {
         return anomalyRepository.findAllByOrderByCreatedAtDesc();
     }
 
+    public boolean hasTrustedDashboardReadings(Long tripId) {
+        for (String type : List.of("START_DASHBOARD", "END_DASHBOARD")) {
+            Evidence evidence = evidenceRepository.findByTrip_TripIdAndEvidenceType(tripId, type).stream()
+                    .filter(item -> "VALID".equalsIgnoreCase(item.getStatus()))
+                    .findFirst().orElse(null);
+            if (evidence == null || !hasTrustedReading(evidence)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private Evidence evidenceFor(Long tripId, String type) {
         return evidenceRepository.findByTrip_TripIdAndEvidenceType(tripId, type).stream()
                 .filter(evidence -> "VALID".equalsIgnoreCase(evidence.getStatus()))
@@ -143,25 +152,42 @@ public class FuelAnomalyService {
                 .orElseThrow(() -> invalid("DASHBOARD_DATA_NOT_FOUND", type + " evidence has not been verified."));
     }
 
-    private OcrResult analysisFor(Evidence evidence) {
-        return ocrResultRepository.findByEvidence_EvidenceId(evidence.getEvidenceId())
-                .filter(result -> "VERIFIED".equalsIgnoreCase(result.getStatus()))
-                .orElseThrow(() -> invalid("DASHBOARD_DATA_NOT_FOUND", "Verified dashboard readings are missing."));
+    private DashboardReading analysisFor(Evidence evidence) {
+        DashboardReading reading = dashboardReadingRepository
+                .findFirstByEvidence_EvidenceIdOrderByRecordedAtDesc(evidence.getEvidenceId())
+                .filter(this::isTrustedAnalysis)
+                .orElseThrow(() -> invalid("DASHBOARD_DATA_NOT_FOUND", "Dashboard readings are missing."));
+        if (!sameReading(evidence.getOdometerKm(), reading.getOdometerKm())
+                || !sameReading(evidence.getFuelLevelPercent(), reading.getFuelLevelPercent())) {
+            throw invalid("DASHBOARD_DATA_MISMATCH", "Evidence and dashboard reading values do not match.");
+        }
+        return reading;
     }
 
-    private double reading(String value, String code) {
+    private boolean hasTrustedReading(Evidence evidence) {
+        return dashboardReadingRepository
+                .findFirstByEvidence_EvidenceIdOrderByRecordedAtDesc(evidence.getEvidenceId())
+                .filter(this::isTrustedAnalysis)
+                .filter(value -> sameReading(evidence.getOdometerKm(), value.getOdometerKm()))
+                .filter(value -> sameReading(evidence.getFuelLevelPercent(), value.getFuelLevelPercent()))
+                .isPresent();
+    }
+
+    private boolean isTrustedAnalysis(DashboardReading reading) {
+        return "HARDCODED_DEMO".equalsIgnoreCase(reading.getReadingSource());
+    }
+
+    private boolean sameReading(Double left, Double right) {
+        return left != null && right != null && Double.compare(left, right) == 0;
+    }
+
+    private double reading(Double value, String code) {
         if (value == null) throw invalid(code, "A required dashboard value is missing.");
-        String normalized = value.trim().replaceAll("(?i)\\s*(km|kilometers?|%)\\s*$", "").trim();
-        try {
-            double result = Double.parseDouble(normalized);
-            if (!Double.isFinite(result) || result < 0
-                    || ("FUEL_PERCENTAGE_INVALID".equals(code) && result > 100)) {
-                throw new NumberFormatException();
-            }
-            return result;
-        } catch (NumberFormatException exception) {
+        if (!Double.isFinite(value) || value < 0
+                || ("FUEL_PERCENTAGE_INVALID".equals(code) && value > 100)) {
             throw invalid(code, "A dashboard reading is not a valid finite number.");
         }
+        return value;
     }
 
     private ResponseStatusException invalid(String code, String message) {

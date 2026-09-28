@@ -13,6 +13,8 @@ public interface EvidenceRepository extends JpaRepository<Evidence, Long> {
 
     List<Evidence> findByVehicle_VehicleId(Long vehicleId);
 
+    List<Evidence> findAllByOrderByUploadedAtDesc();
+
     List<Evidence> findByTrip_TripIdAndEvidenceType(
             Long tripId,
             String evidenceType

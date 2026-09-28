@@ -26,6 +26,12 @@ public class Evidence {
 
     private String evidenceType;
 
+    @Column(name = "odometer_km")
+    private Double odometerKm;
+
+    @Column(name = "fuel_level_percent")
+    private Double fuelLevelPercent;
+
     private String fileUrl;
 
     private String fileHash;
@@ -81,6 +87,22 @@ public class Evidence {
 
     public void setEvidenceType(String evidenceType) {
         this.evidenceType = evidenceType;
+    }
+
+    public Double getOdometerKm() {
+        return odometerKm;
+    }
+
+    public void setOdometerKm(Double odometerKm) {
+        this.odometerKm = odometerKm;
+    }
+
+    public Double getFuelLevelPercent() {
+        return fuelLevelPercent;
+    }
+
+    public void setFuelLevelPercent(Double fuelLevelPercent) {
+        this.fuelLevelPercent = fuelLevelPercent;
     }
 
     public String getFileUrl() {

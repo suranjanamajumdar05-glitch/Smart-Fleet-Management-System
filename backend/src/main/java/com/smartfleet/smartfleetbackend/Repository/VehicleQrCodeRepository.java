@@ -10,4 +10,8 @@ public interface VehicleQrCodeRepository extends JpaRepository<VehicleQrCode, Lo
     Optional<VehicleQrCode> findByQrIdentifier(String qrIdentifier);
 
     Optional<VehicleQrCode> findByVehicle_VehicleId(Long vehicleId);
+
+    boolean existsByQrIdentifier(String qrIdentifier);
+
+    boolean existsByQrIdentifierAndQrIdNot(String qrIdentifier, Long qrId);
 }

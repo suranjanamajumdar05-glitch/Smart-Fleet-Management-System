@@ -21,6 +21,16 @@ public class VehicleController {
         return vehicleService.getAllVehicles();
     }
 
+    @GetMapping("/{id}")
+    public Vehicle getVehicle(@PathVariable Long id) {
+        return vehicleService.getVehicle(id);
+    }
+
+    @PatchMapping("/{id}/status")
+    public Vehicle updateVehicleStatus(@PathVariable Long id, @RequestParam String status) {
+        return vehicleService.updateStatus(id, status);
+    }
+
     @PostMapping
     public Vehicle addVehicle(@RequestBody Vehicle vehicle) {
         return vehicleService.addVehicle(vehicle);

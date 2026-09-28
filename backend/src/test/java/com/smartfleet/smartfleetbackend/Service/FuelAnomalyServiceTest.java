@@ -2,10 +2,10 @@ package com.smartfleet.smartfleetbackend.Service;
 
 import com.smartfleet.smartfleetbackend.Repository.EvidenceRepository;
 import com.smartfleet.smartfleetbackend.Repository.FuelAnomalyRepository;
-import com.smartfleet.smartfleetbackend.Repository.OcrResultRepository;
+import com.smartfleet.smartfleetbackend.Repository.DashboardReadingRepository;
+import com.smartfleet.smartfleetbackend.entity.DashboardReading;
 import com.smartfleet.smartfleetbackend.entity.Evidence;
 import com.smartfleet.smartfleetbackend.entity.FuelAnomaly;
-import com.smartfleet.smartfleetbackend.entity.OcrResult;
 import com.smartfleet.smartfleetbackend.entity.Trip;
 import com.smartfleet.smartfleetbackend.entity.Vehicle;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,7 +32,7 @@ import static org.mockito.Mockito.when;
 class FuelAnomalyServiceTest {
 
     @Mock private EvidenceRepository evidenceRepository;
-    @Mock private OcrResultRepository ocrResultRepository;
+    @Mock private DashboardReadingRepository dashboardReadingRepository;
     @Mock private FuelAnomalyRepository anomalyRepository;
 
     private FuelAnomalyService service;
@@ -40,7 +40,7 @@ class FuelAnomalyServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new FuelAnomalyService(evidenceRepository, ocrResultRepository, anomalyRepository);
+        service = new FuelAnomalyService(evidenceRepository, dashboardReadingRepository, anomalyRepository);
         ReflectionTestUtils.setField(service, "deviationThresholdPercent", 20.0);
 
         Vehicle vehicle = new Vehicle();
@@ -61,18 +61,34 @@ class FuelAnomalyServiceTest {
                 .thenReturn(List.of(startEvidence));
         when(evidenceRepository.findByTrip_TripIdAndEvidenceType(any(), eq("END_DASHBOARD")))
                 .thenReturn(List.of(endEvidence));
-        when(ocrResultRepository.findByEvidence_EvidenceId(1L)).thenReturn(Optional.of(readings("205343", "80")));
-        when(ocrResultRepository.findByEvidence_EvidenceId(2L)).thenReturn(Optional.of(readings("205543", "60")));
+        when(dashboardReadingRepository.findFirstByEvidence_EvidenceIdOrderByRecordedAtDesc(1L))
+                .thenReturn(Optional.of(readings(startEvidence, 205343, 80)));
+        when(dashboardReadingRepository.findFirstByEvidence_EvidenceIdOrderByRecordedAtDesc(2L))
+                .thenReturn(Optional.of(readings(endEvidence, 205543, 40)));
         when(anomalyRepository.save(any(FuelAnomaly.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Optional<FuelAnomaly> result = service.evaluateCompletedTrip(trip);
 
         assertTrue(result.isPresent());
         assertEquals(200.0, result.get().getDistanceKm());
-        assertEquals(20.0, result.get().getFuelConsumedLiters());
-        assertEquals(10.0, result.get().getExpectedFuelLiters());
-        assertEquals(100.0, result.get().getDeviationPercentage());
+        assertEquals(40.0, result.get().getFuelConsumedLiters());
+        assertEquals(200.0 / 7.5, result.get().getExpectedFuelLiters(), 0.01);
+        assertEquals(((40.0 - (200.0 / 7.5)) / (200.0 / 7.5)) * 100,
+                result.get().getDeviationPercentage(), 0.01);
         verify(anomalyRepository).save(any(FuelAnomaly.class));
+    }
+
+    @Test
+    void suppliedDemoReadingsCreateAnomalyForAdmin() {
+        stubCompletedTripReadings("205343", "35", "205361", "10");
+        when(anomalyRepository.save(any(FuelAnomaly.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        FuelAnomaly anomaly = service.evaluateCompletedTrip(trip).orElseThrow();
+
+        assertEquals(18.0, anomaly.getDistanceKm());
+        assertEquals(25.0, anomaly.getFuelConsumedLiters());
+        assertEquals(2.4, anomaly.getExpectedFuelLiters(), 0.01);
+        assertEquals(7.5, anomaly.getExpectedMileageKmPerLiter());
     }
 
     @Test
@@ -84,8 +100,10 @@ class FuelAnomalyServiceTest {
                 .thenReturn(List.of(startEvidence));
         when(evidenceRepository.findByTrip_TripIdAndEvidenceType(any(), eq("END_DASHBOARD")))
                 .thenReturn(List.of(endEvidence));
-        when(ocrResultRepository.findByEvidence_EvidenceId(1L)).thenReturn(Optional.of(readings("1000", "80")));
-        when(ocrResultRepository.findByEvidence_EvidenceId(2L)).thenReturn(Optional.of(readings("1200", "70")));
+        when(dashboardReadingRepository.findFirstByEvidence_EvidenceIdOrderByRecordedAtDesc(1L))
+                .thenReturn(Optional.of(readings(startEvidence, 1000, 80)));
+        when(dashboardReadingRepository.findFirstByEvidence_EvidenceIdOrderByRecordedAtDesc(2L))
+                .thenReturn(Optional.of(readings(endEvidence, 1200, 70)));
 
         Optional<FuelAnomaly> result = service.evaluateCompletedTrip(trip);
 
@@ -127,11 +145,6 @@ class FuelAnomalyServiceTest {
         assertTrue(missingTankCapacity.getReason().contains("VEHICLE_CONFIGURATION_INVALID"));
 
         trip.getVehicle().setFuelTankCapacity(100.0);
-        trip.getVehicle().setOwnerExpectedMileage(0.0);
-        trip.getVehicle().setManufacturerMileage(null);
-        ResponseStatusException missingMileage = assertThrows(ResponseStatusException.class,
-                () -> service.evaluateCompletedTrip(trip));
-        assertTrue(missingMileage.getReason().contains("VEHICLE_CONFIGURATION_INVALID"));
     }
 
     @Test
@@ -153,24 +166,33 @@ class FuelAnomalyServiceTest {
                 .thenReturn(List.of(startEvidence));
         when(evidenceRepository.findByTrip_TripIdAndEvidenceType(any(), eq("END_DASHBOARD")))
                 .thenReturn(List.of(endEvidence));
-        when(ocrResultRepository.findByEvidence_EvidenceId(1L))
-                .thenReturn(Optional.of(readings(startOdometer, startFuel)));
-        when(ocrResultRepository.findByEvidence_EvidenceId(2L))
-                .thenReturn(Optional.of(readings(endOdometer, endFuel)));
+        double startOdometerValue = Double.parseDouble(startOdometer);
+        double startFuelValue = Double.parseDouble(startFuel);
+        double endOdometerValue = Double.parseDouble(endOdometer);
+        double endFuelValue = Double.parseDouble(endFuel);
+        when(dashboardReadingRepository.findFirstByEvidence_EvidenceIdOrderByRecordedAtDesc(1L))
+                .thenReturn(Optional.of(readings(startEvidence, startOdometerValue, startFuelValue)));
+        when(dashboardReadingRepository.findFirstByEvidence_EvidenceIdOrderByRecordedAtDesc(2L))
+                .thenReturn(Optional.of(readings(endEvidence, endOdometerValue, endFuelValue)));
     }
 
     private Evidence verifiedEvidence(long id) {
         Evidence evidence = mock(Evidence.class);
         when(evidence.getEvidenceId()).thenReturn(id);
         when(evidence.getStatus()).thenReturn("VALID");
+        when(evidence.getOdometerKm()).thenReturn(null);
+        when(evidence.getFuelLevelPercent()).thenReturn(null);
         return evidence;
     }
 
-    private OcrResult readings(String odometer, String fuel) {
-        OcrResult result = new OcrResult();
-        result.setExtractedOdometerReading(odometer);
-        result.setExtractedFuelLevel(fuel);
-        result.setStatus("VERIFIED");
+    private DashboardReading readings(Evidence evidence, double odometer, double fuel) {
+        when(evidence.getOdometerKm()).thenReturn(odometer);
+        when(evidence.getFuelLevelPercent()).thenReturn(fuel);
+        DashboardReading result = new DashboardReading();
+        result.setEvidence(evidence);
+        result.setOdometerKm(odometer);
+        result.setFuelLevelPercent(fuel);
+        result.setReadingSource("HARDCODED_DEMO");
         return result;
     }
 }

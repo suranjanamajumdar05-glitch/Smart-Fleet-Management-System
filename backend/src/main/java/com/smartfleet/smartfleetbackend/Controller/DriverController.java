@@ -1,7 +1,12 @@
 package com.smartfleet.smartfleetbackend.Controller;
 
 import com.smartfleet.smartfleetbackend.Service.DriverService;
+import com.smartfleet.smartfleetbackend.dto.DriverCreateRequest;
+import com.smartfleet.smartfleetbackend.dto.DriverAccountCreateRequest;
+import com.smartfleet.smartfleetbackend.dto.DriverResponse;
+import com.smartfleet.smartfleetbackend.dto.DriverUserOptionResponse;
 import com.smartfleet.smartfleetbackend.entity.Driver;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -17,25 +22,35 @@ public class DriverController {
     }
 
     @GetMapping
-    public List<Driver> getAllDrivers() {
+    public List<DriverResponse> getAllDrivers() {
         return driverService.getAllDrivers();
     }
 
+    @GetMapping("/available-users")
+    public List<DriverUserOptionResponse> getAvailableDriverUsers() {
+        return driverService.getAvailableDriverUsers();
+    }
+
     @PostMapping
-    public Driver addDriver(
-            @RequestBody Driver driver,
+    public DriverResponse addDriver(
+            @Valid @RequestBody DriverCreateRequest driver,
             @RequestParam Long userId) {
 
-        return driverService.addDriver(driver, userId);
+        return DriverResponse.from(driverService.addDriver(driver, userId));
+    }
+
+    @PostMapping("/with-account")
+    public DriverResponse addDriverWithAccount(@Valid @RequestBody DriverAccountCreateRequest request) {
+        return DriverResponse.from(driverService.addDriverWithAccount(request));
     }
 
     @PutMapping("/{id}")
-    public Driver updateDriver(
+    public DriverResponse updateDriver(
             @PathVariable Long id,
             @RequestBody Driver driver,
             @RequestParam Long userId) {
 
-        return driverService.updateDriver(id, driver, userId);
+        return DriverResponse.from(driverService.updateDriver(id, driver, userId));
     }
 
     @DeleteMapping("/{id}")

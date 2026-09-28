@@ -11,6 +11,8 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
 
     List<Trip> findByDriver_DriverId(Long driverId);
 
+    List<Trip> findByStatusIgnoreCase(String status);
+
     List<Trip> findByVehicle_VehicleId(Long vehicleId);
 
     List<Trip> findByAssignment_AssignmentId(Long assignmentId);

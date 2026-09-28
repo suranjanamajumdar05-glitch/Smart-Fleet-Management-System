@@ -5,6 +5,8 @@ import com.smartfleet.smartfleetbackend.Repository.VehicleRepository;
 import com.smartfleet.smartfleetbackend.entity.Vehicle;
 import com.smartfleet.smartfleetbackend.entity.VehicleQrCode;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -24,14 +26,14 @@ public class VehicleQrCodeService {
     public VehicleQrCode addQrCode(Long vehicleId, String qrIdentifier) {
 
         Vehicle vehicle = vehicleRepository.findById(vehicleId)
-                .orElseThrow(() -> new RuntimeException("Vehicle not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Vehicle not found"));
 
         if (vehicleQrCodeRepository.findByVehicle_VehicleId(vehicleId).isPresent()) {
-            throw new RuntimeException("This vehicle already has a QR code");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This vehicle already has a QR code");
         }
 
-        if (vehicleQrCodeRepository.findByQrIdentifier(qrIdentifier).isPresent()) {
-            throw new RuntimeException("QR identifier already exists");
+        if (vehicleQrCodeRepository.existsByQrIdentifier(qrIdentifier)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "QR identifier already exists");
         }
 
         VehicleQrCode qrCode = new VehicleQrCode();
@@ -50,6 +52,6 @@ public class VehicleQrCodeService {
 
     public VehicleQrCode getQrCodeByIdentifier(String qrIdentifier) {
         return vehicleQrCodeRepository.findByQrIdentifier(qrIdentifier)
-                .orElseThrow(() -> new RuntimeException("QR code not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "QR code not found"));
     }
 }
