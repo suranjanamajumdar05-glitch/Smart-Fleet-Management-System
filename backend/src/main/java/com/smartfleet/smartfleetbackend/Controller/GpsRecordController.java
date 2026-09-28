@@ -3,6 +3,7 @@ package com.smartfleet.smartfleetbackend.Controller;
 import com.smartfleet.smartfleetbackend.Service.GpsRecordService;
 import com.smartfleet.smartfleetbackend.entity.GpsRecord;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.util.List;
 
@@ -23,6 +24,7 @@ public class GpsRecordController {
     // ---------------------------------------------------------
 
     @PostMapping
+    @PreAuthorize("@driverAccess.canAccessTrip(#p0)")
     public GpsRecord recordGps(
             @RequestParam Long tripId,
             @RequestParam Double latitude,

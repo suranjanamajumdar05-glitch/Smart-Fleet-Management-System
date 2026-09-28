@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
 
 public interface TripRepository extends JpaRepository<Trip, Long> {
 
@@ -18,5 +19,6 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
             Long assignmentId,
             String status
     );
+    List<Trip> findByAssignment_AssignmentIdAndStatusIn(Long assignmentId, Collection<String> statuses);
     List<Trip> findTop5ByDriver_DriverIdOrderByStartTimeDesc(Long driverId);
 }

@@ -1,10 +1,14 @@
 package com.smartfleet.smartfleetbackend.Service;
 
 import com.smartfleet.smartfleetbackend.Repository.DriverVehicleAssignmentRepository;
+import com.smartfleet.smartfleetbackend.Repository.EvidenceRepository;
 import com.smartfleet.smartfleetbackend.Repository.TripRepository;
 import com.smartfleet.smartfleetbackend.entity.DriverVehicleAssignment;
 import com.smartfleet.smartfleetbackend.entity.Trip;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -14,25 +18,36 @@ import java.util.List;
 public class TripService {
 
     private final TripRepository tripRepository;
+    private final EvidenceRepository evidenceRepository;
     private final DriverVehicleAssignmentRepository assignmentRepository;
     private final RoutingService routingService;
+    private final RouteAnalysisService routeAnalysisService;
     private final GpsRecordService gpsRecordService;
+    private final FuelAnomalyService fuelAnomalyService;
+
     public TripService(
             TripRepository tripRepository,
+            EvidenceRepository evidenceRepository,
             DriverVehicleAssignmentRepository assignmentRepository,
             RoutingService routingService,
-            GpsRecordService gpsRecordService) {
+            RouteAnalysisService routeAnalysisService,
+            GpsRecordService gpsRecordService,
+            FuelAnomalyService fuelAnomalyService) {
 
         this.tripRepository = tripRepository;
+        this.evidenceRepository = evidenceRepository;
         this.assignmentRepository = assignmentRepository;
         this.routingService = routingService;
+        this.routeAnalysisService = routeAnalysisService;
         this.gpsRecordService = gpsRecordService;
+        this.fuelAnomalyService = fuelAnomalyService;
     }
 
     // ---------------------------------------------------------
     // START TRIP
     // ---------------------------------------------------------
 
+    @Transactional
     public Trip startTrip(
             Long assignmentId,
             String origin,
@@ -43,7 +58,7 @@ public class TripService {
             Double destinationLongitude) {
 
         DriverVehicleAssignment assignment =
-                assignmentRepository.findById(assignmentId)
+                assignmentRepository.findByIdForUpdate(assignmentId)
                         .orElseThrow(() ->
                                 new RuntimeException(
                                         "Assignment not found"));
@@ -55,22 +70,25 @@ public class TripService {
         }
 
         // Assignment must belong to today
-        if (!assignment.getAssignedDate()
-                .equals(LocalDate.now())) {
+        if (assignment.getAssignedDate() == null || !assignment.getAssignedDate().equals(LocalDate.now())) {
 
             throw new RuntimeException(
                     "Assignment is not valid for today");
         }
 
-        // Prevent another ongoing trip
-        if (tripRepository
-                .findByAssignment_AssignmentIdAndStatus(
-                        assignmentId,
-                        "ONGOING")
-                .isPresent()) {
-
-            throw new RuntimeException(
-                    "An ongoing trip already exists for this assignment");
+        // Keep a trip with missing start evidence recoverable and prevent duplicates.
+        List<Trip> existingTrips = tripRepository.findByAssignment_AssignmentIdAndStatusIn(
+                assignmentId, List.of("ONGOING", "AWAITING_START_EVIDENCE"));
+        if (!existingTrips.isEmpty()) {
+            Trip existing = existingTrips.get(0);
+            if (existingTrips.size() == 1
+                    && "AWAITING_START_EVIDENCE".equalsIgnoreCase(existing.getStatus())
+                    && sameRoute(existing, origin, originLatitude, originLongitude,
+                            destination, destinationLatitude, destinationLongitude)) {
+                return existing;
+            }
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "ACTIVE_TRIP_EXISTS: An active trip already exists for this assignment. Recover it from the driver dashboard.");
         }
 
         // Validate coordinates
@@ -111,7 +129,7 @@ public class TripService {
         // Trip state
         trip.setStartTime(LocalDateTime.now());
         trip.setEndTime(null);
-        trip.setStatus("ONGOING");
+        trip.setStatus("AWAITING_START_EVIDENCE");
 
         // Route information
         trip.setPlannedDistanceKm(
@@ -119,16 +137,18 @@ public class TripService {
         );
 
         trip.setRouteDistanceMeters(
-                route.distanceMeters()
+                Math.round(route.distanceMeters())
         );
 
         trip.setRouteDurationSeconds(
-                route.durationSeconds()
+                Math.round(route.durationSeconds())
         );
 
         trip.setRoutePolyline(
                 route.encodedPolyline()
         );
+        // Temporary demo mode skips segmentation, OSM, elevation, and terrain enrichment.
+        trip.setRouteAnalysisJson(null);
 
         // Actual distance will be calculated later
         trip.setActualDistanceKm(null);
@@ -152,6 +172,17 @@ public class TripService {
 
     public List<Trip> getDriverTrips(Long driverId) {
         return tripRepository.findByDriver_DriverId(driverId);
+    }
+
+    private boolean sameRoute(
+            Trip trip, String origin, Double originLatitude, Double originLongitude,
+            String destination, Double destinationLatitude, Double destinationLongitude) {
+        return java.util.Objects.equals(trip.getOrigin(), origin)
+                && java.util.Objects.equals(trip.getOriginLatitude(), originLatitude)
+                && java.util.Objects.equals(trip.getOriginLongitude(), originLongitude)
+                && java.util.Objects.equals(trip.getDestination(), destination)
+                && java.util.Objects.equals(trip.getDestinationLatitude(), destinationLatitude)
+                && java.util.Objects.equals(trip.getDestinationLongitude(), destinationLongitude);
     }
 
     // ---------------------------------------------------------
@@ -263,12 +294,17 @@ public class TripService {
     // COMPLETE TRIP
     // ---------------------------------------------------------
 
+    @Transactional
     public Trip completeTrip(Long tripId) {
 
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() ->
                         new RuntimeException(
                                 "Trip not found"));
+
+        if ("COMPLETED".equalsIgnoreCase(trip.getStatus())) {
+            return trip;
+        }
 
         if (!"AWAITING_END_EVIDENCE"
                 .equalsIgnoreCase(trip.getStatus())) {
@@ -277,9 +313,23 @@ public class TripService {
                     "Trip is not waiting for end evidence");
         }
 
-        trip.setStatus("COMPLETED");
+        List<com.smartfleet.smartfleetbackend.entity.Evidence> evidence =
+                evidenceRepository.findByTrip_TripId(tripId);
+        boolean hasVerifiedStart = evidence.stream().anyMatch(item ->
+                "START_DASHBOARD".equalsIgnoreCase(item.getEvidenceType())
+                        && "VALID".equalsIgnoreCase(item.getStatus()));
+        boolean hasVerifiedEnd = evidence.stream().anyMatch(item ->
+                "END_DASHBOARD".equalsIgnoreCase(item.getEvidenceType())
+                        && "VALID".equalsIgnoreCase(item.getStatus()));
+        if (!hasVerifiedStart || !hasVerifiedEnd) {
+            throw new RuntimeException(
+                    "Verified start and end dashboard evidence are required before completing the trip");
+        }
 
-        return tripRepository.save(trip);
+        trip.setStatus("COMPLETED");
+        Trip completedTrip = tripRepository.save(trip);
+        fuelAnomalyService.evaluateCompletedTrip(completedTrip);
+        return completedTrip;
     }
 
     // ---------------------------------------------------------
@@ -291,18 +341,18 @@ public class TripService {
             Double longitude) {
 
         if (latitude == null || longitude == null) {
-            throw new RuntimeException(
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
                     "Latitude and longitude are required");
         }
 
-        if (latitude < -90 || latitude > 90) {
-            throw new RuntimeException(
-                    "Invalid latitude");
-        }
-
-        if (longitude < -180 || longitude > 180) {
-            throw new RuntimeException(
-                    "Invalid longitude");
+        if (!Double.isFinite(latitude)
+                || !Double.isFinite(longitude)
+                || latitude < -90 || latitude > 90
+                || longitude < -180 || longitude > 180) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid coordinates");
         }
     }
 
@@ -342,3 +392,7 @@ public class TripService {
         return earthRadiusMeters * c;
     }
 }
+
+
+
+

@@ -22,36 +22,30 @@ public class OcrResultService {
         this.evidenceRepository = evidenceRepository;
     }
 
-    // ---------------------------------------------------------
-    // SAVE OCR RESULT
-    // ---------------------------------------------------------
-
     public OcrResult saveOcrResult(
             Long evidenceId,
             String extractedOdometerReading,
+            String extractedSpeedReading,
             String extractedFuelLevel,
             String rawText,
+            String extractedDataJson,
             Double confidenceScore,
+            Double ocrConfidenceScore,
+            Double cvConfidenceScore,
             String status) {
 
         Evidence evidence =
                 evidenceRepository.findById(evidenceId)
                         .orElseThrow(() ->
-                                new RuntimeException(
-                                        "Evidence not found"));
+                                new RuntimeException("Evidence not found"));
 
-        String evidenceType =
-                evidence.getEvidenceType();
+        String evidenceType = evidence.getEvidenceType();
 
-        boolean allowedType =
-                "START_ODOMETER".equalsIgnoreCase(evidenceType)
-                        || "END_ODOMETER".equalsIgnoreCase(evidenceType)
-                        || "START_FUEL".equalsIgnoreCase(evidenceType)
-                        || "END_FUEL".equalsIgnoreCase(evidenceType);
+        if (!"START_DASHBOARD".equalsIgnoreCase(evidenceType)
+                && !"END_DASHBOARD".equalsIgnoreCase(evidenceType)) {
 
-        if (!allowedType) {
             throw new RuntimeException(
-                    "OCR is not supported for this evidence type");
+                    "OCR analysis is only supported for dashboard evidence");
         }
 
         OcrResult ocrResult =
@@ -60,13 +54,32 @@ public class OcrResultService {
                         .orElse(new OcrResult());
 
         ocrResult.setEvidence(evidence);
+
         ocrResult.setExtractedOdometerReading(
                 extractedOdometerReading);
+
+        ocrResult.setExtractedSpeedReading(
+                extractedSpeedReading);
+
         ocrResult.setExtractedFuelLevel(
                 extractedFuelLevel);
+
         ocrResult.setRawText(rawText);
-        ocrResult.setConfidenceScore(confidenceScore);
-        ocrResult.setProcessedAt(LocalDateTime.now());
+
+        ocrResult.setExtractedDataJson(
+                extractedDataJson);
+
+        ocrResult.setConfidenceScore(
+                confidenceScore);
+
+        ocrResult.setOcrConfidenceScore(
+                ocrConfidenceScore);
+
+        ocrResult.setCvConfidenceScore(
+                cvConfidenceScore);
+
+        ocrResult.setProcessedAt(
+                LocalDateTime.now());
 
         if (status == null || status.isBlank()) {
             ocrResult.setStatus("PROCESSED");
@@ -77,16 +90,35 @@ public class OcrResultService {
         return ocrResultRepository.save(ocrResult);
     }
 
-    // ---------------------------------------------------------
-    // GET OCR RESULT
-    // ---------------------------------------------------------
-
     public OcrResult getOcrResult(Long evidenceId) {
 
         return ocrResultRepository
                 .findByEvidence_EvidenceId(evidenceId)
                 .orElseThrow(() ->
-                        new RuntimeException(
-                                "OCR result not found"));
+                        new RuntimeException("OCR result not found"));
+    }
+
+    public OcrResult saveVerifiedDashboardReadings(
+            Evidence evidence,
+            double odometerKm,
+            double fuelPercentage) {
+        return saveDashboardReadings(evidence, odometerKm, fuelPercentage, "ROBOFLOW_WORKFLOW");
+    }
+
+    public OcrResult saveDashboardReadings(
+            Evidence evidence,
+            double odometerKm,
+            double fuelPercentage,
+            String source) {
+        OcrResult result = new OcrResult();
+        result.setEvidence(evidence);
+        result.setExtractedOdometerReading(Double.toString(odometerKm));
+        result.setExtractedFuelLevel(Double.toString(fuelPercentage));
+        result.setExtractedDataJson("{\"odometerKm\":" + odometerKm
+                + ",\"fuelPercentage\":" + fuelPercentage
+                + ",\"source\":\"" + source + "\"}");
+        result.setProcessedAt(LocalDateTime.now());
+        result.setStatus("VERIFIED");
+        return ocrResultRepository.saveAndFlush(result);
     }
 }

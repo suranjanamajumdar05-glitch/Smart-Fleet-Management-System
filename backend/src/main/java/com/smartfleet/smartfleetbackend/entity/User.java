@@ -1,5 +1,6 @@
 package com.smartfleet.smartfleetbackend.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 
 import java.time.LocalDateTime;
@@ -42,6 +43,7 @@ public class User {
         this.username = username;
     }
 
+    @JsonIgnore
     public String getPasswordHash() {
         return passwordHash;
     }

@@ -3,6 +3,7 @@ package com.smartfleet.smartfleetbackend.Controller;
 import com.smartfleet.smartfleetbackend.Service.TripService;
 import com.smartfleet.smartfleetbackend.entity.Trip;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.util.List;
 
@@ -55,6 +56,7 @@ public class TripController {
     // ---------------------------------------------------------
 
     @GetMapping("/{tripId}")
+    @PreAuthorize("@driverAccess.canAccessTrip(#p0)")
     public Trip getTripById(
             @PathVariable Long tripId) {
 
@@ -66,6 +68,7 @@ public class TripController {
     // ---------------------------------------------------------
 
     @GetMapping("/driver/{driverId}")
+    @PreAuthorize("@driverAccess.canAccessDriver(#p0)")
     public List<Trip> getDriverTrips(
             @PathVariable Long driverId) {
 
@@ -77,6 +80,7 @@ public class TripController {
     // ---------------------------------------------------------
 
     @GetMapping("/{tripId}/destination-check")
+    @PreAuthorize("@driverAccess.canAccessTrip(#p0)")
     public boolean checkDestination(
             @PathVariable Long tripId,
             @RequestParam Double latitude,
@@ -94,6 +98,7 @@ public class TripController {
     // ---------------------------------------------------------
 
     @PostMapping("/{tripId}/end")
+    @PreAuthorize("@driverAccess.canAccessTrip(#p0)")
     public Trip endTrip(
             @PathVariable Long tripId,
             @RequestParam Double latitude,
@@ -105,4 +110,11 @@ public class TripController {
                 longitude
         );
     }
+
+    @PostMapping("/{tripId}/complete")
+    @PreAuthorize("@driverAccess.canAccessTrip(#p0)")
+    public Trip completeTrip(@PathVariable Long tripId) {
+        return tripService.completeTrip(tripId);
+    }
 }
+

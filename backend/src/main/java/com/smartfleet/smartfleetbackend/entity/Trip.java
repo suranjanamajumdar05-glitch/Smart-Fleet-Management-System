@@ -54,6 +54,9 @@ public class Trip {
     @Column(columnDefinition = "TEXT")
     private String routePolyline;
 
+    @Column(columnDefinition = "TEXT")
+    private String routeAnalysisJson;
+
     public Trip() {
     }
 
@@ -202,5 +205,13 @@ public class Trip {
 
     public void setRoutePolyline(String routePolyline) {
         this.routePolyline = routePolyline;
+    }
+
+    public String getRouteAnalysisJson() {
+        return routeAnalysisJson;
+    }
+
+    public void setRouteAnalysisJson(String routeAnalysisJson) {
+        this.routeAnalysisJson = routeAnalysisJson;
     }
 }

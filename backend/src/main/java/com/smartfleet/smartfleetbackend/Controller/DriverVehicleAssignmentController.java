@@ -3,6 +3,7 @@ package com.smartfleet.smartfleetbackend.Controller;
 import com.smartfleet.smartfleetbackend.Service.DriverVehicleAssignmentService;
 import com.smartfleet.smartfleetbackend.entity.DriverVehicleAssignment;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.util.List;
 
@@ -30,7 +31,22 @@ public class DriverVehicleAssignmentController {
         return assignmentService.createAssignment(driverId, vehicleId);
     }
 
+    @PostMapping("/qr")
+    @PreAuthorize("@driverAccess.canAccessDriver(#p0)")
+    public DriverVehicleAssignment createAssignmentByQr(
+            @RequestParam Long driverId,
+            @RequestParam Long vehicleId,
+            @RequestParam String qrIdentifier) {
+
+        return assignmentService.createAssignmentByQr(
+                driverId,
+                vehicleId,
+                qrIdentifier
+        );
+    }
+
     @GetMapping("/driver/{driverId}")
+    @PreAuthorize("@driverAccess.canAccessDriver(#p0)")
     public List<DriverVehicleAssignment> getDriverAssignments(
             @PathVariable Long driverId) {
 

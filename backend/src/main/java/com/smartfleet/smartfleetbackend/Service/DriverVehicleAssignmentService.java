@@ -3,9 +3,11 @@ package com.smartfleet.smartfleetbackend.Service;
 import com.smartfleet.smartfleetbackend.Repository.DriverRepository;
 import com.smartfleet.smartfleetbackend.Repository.DriverVehicleAssignmentRepository;
 import com.smartfleet.smartfleetbackend.Repository.VehicleRepository;
+import com.smartfleet.smartfleetbackend.Repository.VehicleQrCodeRepository;
 import com.smartfleet.smartfleetbackend.entity.Driver;
 import com.smartfleet.smartfleetbackend.entity.DriverVehicleAssignment;
 import com.smartfleet.smartfleetbackend.entity.Vehicle;
+import com.smartfleet.smartfleetbackend.entity.VehicleQrCode;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -18,15 +20,18 @@ public class DriverVehicleAssignmentService {
     private final DriverVehicleAssignmentRepository assignmentRepository;
     private final DriverRepository driverRepository;
     private final VehicleRepository vehicleRepository;
+    private final VehicleQrCodeRepository vehicleQrCodeRepository;
 
     public DriverVehicleAssignmentService(
             DriverVehicleAssignmentRepository assignmentRepository,
             DriverRepository driverRepository,
-            VehicleRepository vehicleRepository) {
+            VehicleRepository vehicleRepository,
+            VehicleQrCodeRepository vehicleQrCodeRepository) {
 
         this.assignmentRepository = assignmentRepository;
         this.driverRepository = driverRepository;
         this.vehicleRepository = vehicleRepository;
+        this.vehicleQrCodeRepository = vehicleQrCodeRepository;
     }
 
     public DriverVehicleAssignment createAssignment(
@@ -34,10 +39,78 @@ public class DriverVehicleAssignmentService {
             Long vehicleId) {
 
         Driver driver = driverRepository.findById(driverId)
-                .orElseThrow(() -> new RuntimeException("Driver not found"));
+                .orElseThrow(() ->
+                        new RuntimeException("Driver not found"));
 
         Vehicle vehicle = vehicleRepository.findById(vehicleId)
-                .orElseThrow(() -> new RuntimeException("Vehicle not found"));
+                .orElseThrow(() ->
+                        new RuntimeException("Vehicle not found"));
+
+        validateDriverAndVehicle(driver, vehicle);
+        return createAssignmentRecord(driver, vehicle);
+    }
+
+    public DriverVehicleAssignment createAssignmentByQr(
+            Long driverId,
+            Long selectedVehicleId,
+            String qrIdentifier) {
+
+        Driver driver = driverRepository.findById(driverId)
+                .orElseThrow(() ->
+                        new RuntimeException("Driver not found"));
+
+        VehicleQrCode qrCode =
+                vehicleQrCodeRepository
+                        .findByQrIdentifier(qrIdentifier)
+                        .orElseThrow(() ->
+                                new RuntimeException("QR code not found"));
+
+        if (!"ACTIVE".equalsIgnoreCase(qrCode.getStatus())) {
+            throw new RuntimeException("QR code is not active");
+        }
+
+        Vehicle vehicle = qrCode.getVehicle();
+
+        if (vehicle == null) {
+            throw new RuntimeException(
+                    "No vehicle is linked to this QR code");
+        }
+
+        if (selectedVehicleId == null
+                || !selectedVehicleId.equals(vehicle.getVehicleId())) {
+            throw new RuntimeException(
+                    "Scanned QR does not belong to the selected vehicle");
+        }
+
+        validateDriverAndVehicle(driver, vehicle);
+
+        var existingAssignment = assignmentRepository
+                .findByDriver_DriverIdAndAssignedDate(
+                        driver.getDriverId(),
+                        LocalDate.now());
+
+        if (existingAssignment.isPresent()) {
+            DriverVehicleAssignment existing = existingAssignment.get();
+            boolean sameActiveAssignment =
+                    "ACTIVE".equalsIgnoreCase(existing.getStatus())
+                            && existing.getVehicle() != null
+                            && existing.getVehicle().getVehicleId()
+                            .equals(vehicle.getVehicleId());
+
+            if (sameActiveAssignment) {
+                return existing;
+            }
+
+            throw new RuntimeException(
+                    "Driver already has a different assignment for today");
+        }
+
+        return createAssignmentRecord(driver, vehicle);
+    }
+
+    private void validateDriverAndVehicle(
+            Driver driver,
+            Vehicle vehicle) {
 
         if (!"ACTIVE".equalsIgnoreCase(driver.getStatus())) {
             throw new RuntimeException("Driver is not active");
@@ -46,11 +119,18 @@ public class DriverVehicleAssignmentService {
         if (!"ACTIVE".equalsIgnoreCase(vehicle.getStatus())) {
             throw new RuntimeException("Vehicle is not active");
         }
+    }
+
+    private DriverVehicleAssignment createAssignmentRecord(
+            Driver driver,
+            Vehicle vehicle) {
 
         LocalDate today = LocalDate.now();
 
         if (assignmentRepository
-                .findByDriver_DriverIdAndAssignedDate(driverId, today)
+                .findByDriver_DriverIdAndAssignedDate(
+                        driver.getDriverId(),
+                        today)
                 .isPresent()) {
 
             throw new RuntimeException(
@@ -64,6 +144,7 @@ public class DriverVehicleAssignmentService {
         assignment.setVehicle(vehicle);
         assignment.setAssignedDate(today);
         assignment.setStartTime(LocalDateTime.now());
+        assignment.setEndTime(null);
         assignment.setStatus("ACTIVE");
         assignment.setAssignmentSource("QR_SCAN");
 

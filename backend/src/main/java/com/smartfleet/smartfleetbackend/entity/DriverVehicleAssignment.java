@@ -6,7 +6,10 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "driver_vehicle_assignments")
+@Table(name = "driver_vehicle_assignments", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_assignment_driver_day", columnNames = {"driver_id", "assigned_date"}),
+        @UniqueConstraint(name = "uk_assignment_vehicle_day", columnNames = {"vehicle_id", "assigned_date"})
+})
 public class DriverVehicleAssignment {
 
     @Id

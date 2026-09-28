@@ -32,6 +32,10 @@ migrate_working_dir/
 .pub/
 /build/
 /coverage/
+ocr-service/.venv/
+ocr-service/.env
+ocr-service/**/__pycache__/
+ocr-service/.pytest_cache/
 
 # Symbolication related
 app.*.symbols
