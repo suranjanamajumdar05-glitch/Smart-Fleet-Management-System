@@ -7,7 +7,6 @@ Future<void> openAdminPdf(
   final opened = await launchUrl(
     Uri.parse(url),
     mode: LaunchMode.externalApplication,
-    headers: headers,
   );
   if (!opened) {
     throw Exception('Could not open the vehicle document.');

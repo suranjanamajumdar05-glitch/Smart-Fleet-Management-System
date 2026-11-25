@@ -120,7 +120,7 @@ class _SessionRestoreScreenState extends State<_SessionRestoreScreen> {
       if (role == 'ADMIN' || role == 'MANAGER') {
         // Validate the saved token against an existing protected endpoint.
         await api.getVehicles();
-        return const CompanyDashboardScreen();
+        return CompanyDashboardScreen(camera: widget.camera);
       }
 
       await api.logout();

@@ -60,7 +60,9 @@ class _LoginScreenState extends State<LoginScreen> {
       } else if (role == 'ADMIN' || role == 'MANAGER') {
         Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (_) => const CompanyDashboardScreen()),
+          MaterialPageRoute(
+            builder: (_) => CompanyDashboardScreen(camera: widget.camera),
+          ),
         );
       } else {
         await api.logout();

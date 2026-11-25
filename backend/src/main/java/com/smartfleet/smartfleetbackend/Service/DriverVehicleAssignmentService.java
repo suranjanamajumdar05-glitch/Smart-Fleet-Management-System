@@ -9,6 +9,7 @@ import com.smartfleet.smartfleetbackend.entity.DriverVehicleAssignment;
 import com.smartfleet.smartfleetbackend.entity.Vehicle;
 import com.smartfleet.smartfleetbackend.entity.VehicleQrCode;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -34,6 +35,7 @@ public class DriverVehicleAssignmentService {
         this.vehicleQrCodeRepository = vehicleQrCodeRepository;
     }
 
+    @Transactional
     public DriverVehicleAssignment createAssignment(
             Long driverId,
             Long vehicleId) {
@@ -50,6 +52,7 @@ public class DriverVehicleAssignmentService {
         return createAssignmentRecord(driver, vehicle);
     }
 
+    @Transactional
     public DriverVehicleAssignment createAssignmentByQr(
             Long driverId,
             Long selectedVehicleId,
@@ -85,24 +88,21 @@ public class DriverVehicleAssignmentService {
         validateDriverAndVehicle(driver, vehicle);
 
         var existingAssignment = assignmentRepository
-                .findByDriver_DriverIdAndAssignedDate(
+                .findByDriver_DriverIdAndStatus(
                         driver.getDriverId(),
-                        LocalDate.now());
+                        "ACTIVE");
 
         if (existingAssignment.isPresent()) {
             DriverVehicleAssignment existing = existingAssignment.get();
-            boolean sameActiveAssignment =
-                    "ACTIVE".equalsIgnoreCase(existing.getStatus())
-                            && existing.getVehicle() != null
-                            && existing.getVehicle().getVehicleId()
-                            .equals(vehicle.getVehicleId());
+            boolean sameVehicle = existing.getVehicle() != null
+                    && existing.getVehicle().getVehicleId()
+                    .equals(vehicle.getVehicleId());
 
-            if (sameActiveAssignment) {
+            if (sameVehicle) {
                 return existing;
             }
 
-            throw new RuntimeException(
-                    "Driver already has a different assignment for today");
+            throw new RuntimeException("Driver already has an active assignment for today");
         }
 
         return createAssignmentRecord(driver, vehicle);
@@ -128,13 +128,23 @@ public class DriverVehicleAssignmentService {
         LocalDate today = LocalDate.now();
 
         if (assignmentRepository
-                .findByDriver_DriverIdAndAssignedDate(
+                .findByDriver_DriverIdAndStatus(
                         driver.getDriverId(),
-                        today)
+                        "ACTIVE")
                 .isPresent()) {
 
             throw new RuntimeException(
-                    "Driver already has an assignment for today");
+                    "Driver already has an active assignment for today");
+        }
+
+        if (assignmentRepository
+                .findByVehicle_VehicleIdAndStatus(
+                        vehicle.getVehicleId(),
+                        "ACTIVE")
+                .isPresent()) {
+
+            throw new RuntimeException(
+                    "Vehicle is already assigned to another driver today");
         }
 
         DriverVehicleAssignment assignment =

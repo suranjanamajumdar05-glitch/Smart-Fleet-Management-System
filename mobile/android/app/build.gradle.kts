@@ -5,6 +5,12 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+java {
+    toolchain {
+        languageVersion.set(JavaLanguageVersion.of(22))
+    }
+}
+
 android {
     namespace = "com.example.truck_dashboard"
     compileSdk = flutter.compileSdkVersion

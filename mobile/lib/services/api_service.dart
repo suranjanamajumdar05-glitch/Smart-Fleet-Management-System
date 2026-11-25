@@ -28,7 +28,7 @@ class FleetApiService {
     // Flutter Web runs in the same browser/host as the local backend.
     if (kIsWeb) return 'http://localhost:8080';
     // Keep the existing LAN address for Driver builds on physical devices.
-    return 'http://192.168.29.91:8080';
+    return 'http://10.128.178.18:8080';
   }
 
   final http.Client _client;

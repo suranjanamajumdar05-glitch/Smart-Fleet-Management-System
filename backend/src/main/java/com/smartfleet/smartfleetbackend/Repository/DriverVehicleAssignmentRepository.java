@@ -27,6 +27,11 @@ public interface DriverVehicleAssignmentRepository
             LocalDate assignedDate
     );
 
+    Optional<DriverVehicleAssignment> findByDriver_DriverIdAndStatus(
+            Long driverId,
+            String status
+    );
+
     Optional<DriverVehicleAssignment>
     findByDriver_DriverIdAndAssignedDateAndStatus(
             Long driverId,
@@ -38,6 +43,11 @@ public interface DriverVehicleAssignmentRepository
     findByVehicle_VehicleIdAndAssignedDateAndStatus(
             Long vehicleId,
             LocalDate assignedDate,
+            String status
+    );
+
+    Optional<DriverVehicleAssignment> findByVehicle_VehicleIdAndStatus(
+            Long vehicleId,
             String status
     );
 }

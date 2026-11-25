@@ -77,8 +77,10 @@ public class TripService {
         }
 
         // Keep a trip with missing start evidence recoverable and prevent duplicates.
-        List<Trip> existingTrips = tripRepository.findByAssignment_AssignmentIdAndStatusIn(
-                assignmentId, List.of("ONGOING", "AWAITING_START_EVIDENCE"));
+        List<Trip> existingTrips = tripRepository
+                .findByAssignment_AssignmentIdAndStatusIn(
+                        assignmentId,
+                        List.of("ONGOING", "AWAITING_START_EVIDENCE", "AWAITING_END_EVIDENCE"));
         if (!existingTrips.isEmpty()) {
             Trip existing = existingTrips.get(0);
             if (existingTrips.size() == 1
@@ -303,6 +305,7 @@ public class TripService {
                                 "Trip not found"));
 
         if ("COMPLETED".equalsIgnoreCase(trip.getStatus())) {
+            closeAssignmentAfterTrip(trip);
             return trip;
         }
 
@@ -329,7 +332,33 @@ public class TripService {
         trip.setStatus("COMPLETED");
         Trip completedTrip = tripRepository.save(trip);
         fuelAnomalyService.evaluateCompletedTrip(completedTrip);
+        closeAssignmentAfterTrip(completedTrip);
         return completedTrip;
+    }
+
+    private void closeAssignmentAfterTrip(Trip trip) {
+        DriverVehicleAssignment assignment = trip.getAssignment();
+        if (assignment == null || !"ACTIVE".equalsIgnoreCase(assignment.getStatus())) {
+            return;
+        }
+
+        List<Trip> otherInProgressTrips = tripRepository
+                .findByAssignment_AssignmentIdAndStatusIn(
+                        assignment.getAssignmentId(),
+                        List.of(
+                                "ONGOING",
+                                "AWAITING_START_EVIDENCE",
+                                "AWAITING_END_EVIDENCE"));
+        boolean anotherTripIsInProgress = otherInProgressTrips.stream()
+                .anyMatch(other -> !other.getTripId().equals(trip.getTripId()));
+        if (anotherTripIsInProgress) {
+            return;
+        }
+
+        assignment.setEndTime(
+                trip.getEndTime() == null ? LocalDateTime.now() : trip.getEndTime());
+        assignment.setStatus("COMPLETED");
+        assignmentRepository.save(assignment);
     }
 
     // ---------------------------------------------------------

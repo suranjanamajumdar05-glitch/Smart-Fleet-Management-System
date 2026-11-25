@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 
+import '../login_screen.dart';
 import 'admin_data.dart';
 import 'admin_widgets.dart';
 import 'vehicle_management_screen.dart';
@@ -16,7 +18,9 @@ import '../../services/api_service.dart';
 import '../../widgets/fleet_widgets.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
-  const AdminDashboardScreen({super.key});
+  final CameraDescription camera;
+
+  const AdminDashboardScreen({super.key, required this.camera});
 
   @override
   State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
@@ -51,6 +55,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   void _retry() => setState(_loadDashboard);
+
+  Future<void> _logout() async {
+    final api = FleetApiService();
+    await api.logout();
+    api.close();
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (_) => LoginScreen(camera: widget.camera),
+      ),
+      (_) => false,
+    );
+  }
 
   void _open(BuildContext context, Widget screen) =>
       Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
@@ -140,11 +157,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             ),
           ),
           IconButton(
-            onPressed: () {},
-            icon: const Icon(
-              Icons.account_circle_outlined,
-              color: FleetColors.navy,
-            ),
+            tooltip: 'Log out',
+            onPressed: _logout,
+            icon: const Icon(Icons.logout, color: FleetColors.navy),
           ),
         ],
       ),
